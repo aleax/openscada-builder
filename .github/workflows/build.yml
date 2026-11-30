@@ -59,19 +59,44 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,scope=${{ matrix.target }},mode=max
 
-      - name: Smoke test (linux) — build OpenSCADA trunk from the public mirror
+      # Source for the linux smoke test: fresh trunk from the private mirror
+      # (read-only deploy key) or, without the key, the stale public mirror.
+      # Only master is built — it is plain upstream code, so compiler output in
+      # these public logs exposes nothing private.
+      - name: Get OpenSCADA trunk
+        if: matrix.target == 'linux'
+        env:
+          DEPLOY_KEY: ${{ secrets.OPENSCADA_PRIVATE_DEPLOY_KEY }}
+        run: |
+          if [ -n "$DEPLOY_KEY" ]; then
+            install -m 700 -d ~/.ssh
+            printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/osc_deploy && chmod 600 ~/.ssh/osc_deploy
+            ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+            GIT_SSH_COMMAND="ssh -i ~/.ssh/osc_deploy -o IdentitiesOnly=yes" \
+              git clone --depth 1 --branch master git@github.com:aleax/openscada-private.git /tmp/oscada
+            rm -f ~/.ssh/osc_deploy
+            echo "OSC_SRC=private" >> "$GITHUB_ENV"
+          else
+            echo "::warning::OPENSCADA_PRIVATE_DEPLOY_KEY not set — using the public mirror (stale)"
+            git clone --depth 1 https://github.com/aleax/openscada /tmp/oscada
+            echo "OSC_SRC=public" >> "$GITHUB_ENV"
+          fi
+          git -C /tmp/oscada log -1 --format=%B | grep git-svn-id || true
+
+      - name: Smoke test (linux) — build OpenSCADA trunk
         if: matrix.target == 'linux'
         run: |
-          git clone --depth 1 https://github.com/aleax/openscada /tmp/oscada
-          docker run --rm -v /tmp/oscada:/src "$LOCAL" bash -c '
+          docker run --rm -e OSC_SRC -v /tmp/oscada:/src "$LOCAL" bash -c '
             set -e
+            # The stale public mirror (r3012) still trips GCC 14 C diagnostics
+            # (DAQ.Siemens nodave.c); fresh trunk does not.
+            if [ "$OSC_SRC" = public ]; then
+              export CFLAGS="-g -O2 -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion"
+            fi
             autoreconf -if >/dev/null
-            # GCC 14 (Debian 13) makes these C diagnostics errors by default; trunk
-            # code (e.g. DAQ.Siemens nodave.c) still trips them. Smoke-test the
-            # image, not upstream code quality.
-            export CFLAGS="-g -O2 -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion"
             ./configure --prefix=/opt/openscada --disable-static >/tmp/configure.log 2>&1 || { tail -40 /tmp/configure.log; exit 1; }
             grep -A12 "Compilation modules of the subsystems" /tmp/configure.log
+            grep -E "^#define HAVE_PCRE" src/config.h || true
             make -j"$(nproc)" >/tmp/make.log 2>&1 || { grep -E "error|Error" /tmp/make.log | head -40; exit 1; }
             make install >/dev/null
             /opt/openscada/bin/openscada --help | head -3'

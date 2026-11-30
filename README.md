@@ -39,7 +39,9 @@ docker run --rm -v "$PWD:/src" <namespace>/openscada-builder:win64 \
 ## CI
 
 `.github/workflows/build.yml`: збірка обох образів, smoke-тести (linux — повна
-збірка trunk OpenSCADA з публічного дзеркала; win64 — крос-компіляція тестової
+збірка trunk OpenSCADA з приватного дзеркала `aleax/openscada-private` через
+read-only deploy key, секрет `OPENSCADA_PRIVATE_DEPLOY_KEY`; без нього — з
+публічного дзеркала; win64 — крос-компіляція тестової
 програми з Qt5/PCRE/dlfcn/iconv і запуск під wine), публікація на Docker Hub.
 Шар MXE кешується (GitHub Actions cache), щоб не перезбирати Qt щоразу.
 
