@@ -15,6 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ruby sed bash autoconf automake autopoint libtool libtool-bin libltdl-dev \
       bison flex gperf intltool gettext g++ pkg-config libssl-dev libxml-parser-perl \
       bzip2 lzip p7zip-full unzip xz-utils \
+      libgdk-pixbuf2.0-bin python3-yaml openssl python-is-python3 \
  && rm -rf /var/lib/apt/lists/*
 
 # Закріплений коміт MXE — відтворювані збірки; оновлювати свідомо.
