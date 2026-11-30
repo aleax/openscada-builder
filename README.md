@@ -28,6 +28,11 @@ docker run --rm -v "$PWD:/src" <namespace>/openscada-builder:win64 \
   sh -c './configure --host=$MXE_TARGET ... && make && wine src_call/.libs/openscada.exe --help'
 ```
 
+Для `linux`: gcc 14 у Debian 13 вважає деякі C-діагностики помилками за
+замовчуванням, а trunk OpenSCADA їх ще містить (напр. `DAQ.Siemens`,
+`nodave.c`). Поки код не виправлено, передавайте в `configure`:
+`CFLAGS="-g -O2 -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion"`.
+
 У win64 немає (модулі на Windows вимикаються): Qt WebEngine (під MinGW не
 існує), net-snmp, Firebird, OpenLDAP.
 
