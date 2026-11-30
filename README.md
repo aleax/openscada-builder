@@ -1,0 +1,47 @@
+# openscada-builder
+
+Docker-образи з тулчейном для збірки [OpenSCADA](https://oscada.org).
+Основа — `debian:trixie-slim`. Код OpenSCADA в образи не входить — монтується
+при запуску.
+
+| Тег | Для чого | Що всередині |
+|---|---|---|
+| `linux` | збірка під Linux (Qt5 desktop) | `Build-Depends` з апстрімного `data/debian/control`; PCRE 8.45 зібрано з вихідних кодів (з Debian 13 `libpcre3-dev` прибрано) |
+| `win64` | крос-збірка під Windows x64 | [MXE](https://github.com/mxe/mxe), ціль `x86_64-w64-mingw32.shared`: gcc, Qt5 (base, svg, multimedia, tools), pcre, libiconv, gettext, dlfcn-win32, OpenSSL, sqlite, libxml2, zlib, fftw, gd, portaudio, libpq, mariadb-connector-c; wine для тестів |
+
+Образи публікуються у два реєстри з однаковими тегами:
+`ghcr.io/aleax/openscada-builder` (основний для автоматики: без жорсткого
+ліміту анонімних завантажень) і `docker.io/<DOCKERHUB_USERNAME>/openscada-builder`.
+
+Кожен тег також публікується з датою (`linux-20261130`) і коротким SHA
+коміту (`linux-1a2b3c4`). Для відтворюваності закріплюйтеся на датованому тегу.
+
+## Використання
+
+```sh
+# Linux
+docker run --rm -v "$PWD:/src" -u "$(id -u):$(id -g)" <namespace>/openscada-builder:linux \
+  sh -c 'autoreconf -if && ./configure --disable-static && make -j"$(nproc)"'
+
+# Windows (крос), запуск під wine
+docker run --rm -v "$PWD:/src" <namespace>/openscada-builder:win64 \
+  sh -c './configure --host=$MXE_TARGET ... && make && wine src_call/.libs/openscada.exe --help'
+```
+
+У win64 немає (модулі на Windows вимикаються): Qt WebEngine (під MinGW не
+існує), net-snmp, Firebird, OpenLDAP.
+
+## CI
+
+`.github/workflows/build.yml`: збірка обох образів, smoke-тести (linux — повна
+збірка trunk OpenSCADA з публічного дзеркала; win64 — крос-компіляція тестової
+програми з Qt5/PCRE/dlfcn/iconv і запуск під wine), публікація на Docker Hub.
+Шар MXE кешується (GitHub Actions cache), щоб не перезбирати Qt щоразу.
+
+Публікація: GHCR — через вбудований `GITHUB_TOKEN`, нічого налаштовувати не
+треба. Docker Hub вимагає:
+- змінна репо `DOCKERHUB_USERNAME` — namespace на Docker Hub;
+- секрет репо `DOCKERHUB_TOKEN` — Docker Hub access token (Read & Write).
+
+Без них Docker Hub пропускається (з попередженням у лозі). Пушить лише
+`main` (push, розклад, ручний запуск), не PR.
