@@ -6,8 +6,8 @@ Docker-образи з тулчейном для збірки [OpenSCADA](https:
 
 | Тег | Для чого | Що всередині |
 |---|---|---|
-| `linux` | збірка під Linux (Qt5 desktop) | `Build-Depends` з апстрімного `data/debian/control`; PCRE 8.45 зібрано з вихідних кодів (з Debian 13 `libpcre3-dev` прибрано) |
-| `win64` | крос-збірка під Windows x64 | [MXE](https://github.com/mxe/mxe), ціль `x86_64-w64-mingw32.shared`: gcc, Qt5 (base, svg, multimedia, tools), pcre, libiconv, gettext, dlfcn-win32, OpenSSL, sqlite, libxml2, zlib, fftw, gd, portaudio, libpq, mariadb-connector-c; wine для тестів |
+| `linux` | збірка під Linux (Qt5 desktop) | `Build-Depends` з апстрімного `data/debian/control`; PCRE2 (`libpcre2-dev`, для trunk ≥ r3077) і PCRE1 8.45 з вихідних кодів для старішого коду (з Debian 13 `libpcre3-dev` прибрано) |
+| `win64` | крос-збірка під Windows x64 | [MXE](https://github.com/mxe/mxe), ціль `x86_64-w64-mingw32.shared`: gcc, Qt5 (base, svg, multimedia, tools), pcre, pcre2, libiconv, gettext, dlfcn-win32, OpenSSL, sqlite, libxml2, zlib, fftw, gd, portaudio, libpq, mariadb-connector-c; wine для тестів |
 
 Образи публікуються у два реєстри з однаковими тегами:
 `ghcr.io/aleax/openscada-builder` (основний для автоматики: без жорсткого

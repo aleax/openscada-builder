@@ -35,6 +35,9 @@ RUN cd /opt/mxe && ${MXE_MAKE} pcre libiconv gettext dlfcn-win32 openssl sqlite 
       libxml2 zlib fftw gd portaudio postgresql mariadb-connector-c \
  && make clean-junk
 RUN cd /opt/mxe && ${MXE_MAKE} qtbase qtsvg qtmultimedia qttools && make clean-junk
+# Нові пакети — окремими шарами нижче, щоб не інвалідувати кеш попередніх.
+# PCRE2: trunk OpenSCADA (>= r3077) бере його замість PCRE1.
+RUN cd /opt/mxe && ${MXE_MAKE} pcre2 && make clean-junk
 
 # ---- stage 2: runtime image ---------------------------------------------
 FROM debian:${DEBIAN_RELEASE}-slim

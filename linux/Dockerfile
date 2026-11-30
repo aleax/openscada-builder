@@ -10,15 +10,17 @@ ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl bzip2 git make file xz-utils \
       build-essential autoconf automake libtool pkg-config gettext bison \
-      sqlite3 libsqlite3-dev libxml2-dev libssl-dev libgd-dev zlib1g-dev \
+      sqlite3 libsqlite3-dev libxml2-dev libssl-dev libgd-dev zlib1g-dev libpcre2-dev \
       default-libmysqlclient-dev libpq-dev firebird-dev libldap-dev \
       libsensors-dev portaudio19-dev libcomedi-dev libfftw3-dev libsnmp-dev \
       qtbase5-dev qttools5-dev qttools5-dev-tools libqt5svg5-dev libqt5x11extras5-dev \
       qtwebengine5-dev qtmultimedia5-dev \
  && rm -rf /var/lib/apt/lists/*
 
-# PCRE1: ядро OpenSCADA вимагає pcre.h, pcre16 і pcre32, а з Debian 13
-# libpcre3-dev прибрано. Остання версія PCRE1 — 8.45; URL і SHA256 як у MXE.
+# PCRE: trunk OpenSCADA >= r3077 бере PCRE2 (libpcre2-dev вище); старіший код
+# (r3012 і раніше, гілки 0.8/0.9) вимагає PCRE1 — pcre.h, pcre16, pcre32, —
+# а з Debian 13 libpcre3-dev прибрано. Остання версія PCRE1 — 8.45; URL і
+# SHA256 як у MXE.
 ARG PCRE_VERSION=8.45
 ARG PCRE_SHA256=4dae6fdcd2bb0bb6c37b5f97c33c2be954da743985369cddac3546e3218bffb8
 RUN set -e; cd /tmp \
