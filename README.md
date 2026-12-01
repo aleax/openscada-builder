@@ -43,7 +43,16 @@ docker run --rm -v "$PWD:/src" <namespace>/openscada-builder:win64 \
 read-only deploy key, секрет `OPENSCADA_PRIVATE_DEPLOY_KEY`; без нього — з
 публічного дзеркала; win64 — крос-компіляція тестової
 програми з Qt5/PCRE/dlfcn/iconv і запуск під wine), публікація на Docker Hub.
-Шар MXE кешується (GitHub Actions cache), щоб не перезбирати Qt щоразу.
+Шари MXE кешуються в GHCR (`:buildcache-win64`; кешу GitHub Actions у 10 ГБ
+на них не вистачає), щоб не перезбирати Qt щоразу.
+
+`.github/workflows/svn-sync.yml`: щоденна синхронізація SVN апстріму
+(`http://oscada.org/svn`, `git svn` з `rewriteRoot svn://oscada.org` — ті самі
+хеші, що й в історії дзеркал) у публічне дзеркало `aleax/openscada`:
+`trunk/OpenSCADA` → `master`, `tags/openscada_0.9` → `openscada_0.9`, лише
+перемотування. Пушить лише із секретом `OPENSCADA_PUBLIC_DEPLOY_KEY` (deploy key
+із записом у `aleax/openscada`); перед пушем звіряє коміти з приватним
+дзеркалом; без секрету або при зміні workflow — пробний прогін зі звітом.
 
 Публікація: GHCR — через вбудований `GITHUB_TOKEN`, нічого налаштовувати не
 треба. Docker Hub вимагає:
