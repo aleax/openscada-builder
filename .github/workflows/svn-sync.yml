@@ -36,6 +36,9 @@ jobs:
     # Own git + git-svn: on the runner git comes from a PPA and the archive
     # git-svn does not match it.
     container: debian:trixie-slim
+    defaults:
+      run:
+        shell: bash            # the container default is sh (dash)
     timeout-minutes: 90
     env:
       SVN_URL: http://oscada.org/svn
