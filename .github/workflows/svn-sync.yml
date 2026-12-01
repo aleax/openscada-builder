@@ -93,7 +93,7 @@ jobs:
               i=0
               for c in $(git rev-list --reverse $old..$new); do
                 i=$((i+1)); [ $i -le 60 ] || { echo "- …"; break; }
-                echo "- \`$(git rev-parse --short $c)\` r$(rev $c) $(git log -1 --format=%s $c)"
+                echo "- \`$(git rev-parse --short $c)\` r$(rev $c) $(git log -1 --format=%s $c | cut -c1-100)"
               done
             done
           } | tee -a "$GITHUB_STEP_SUMMARY"
@@ -106,11 +106,12 @@ jobs:
           KEY: ${{ secrets.OPENSCADA_PRIVATE_DEPLOY_KEY }}
         run: |
           [ -n "$KEY" ] || { echo "::warning::no OPENSCADA_PRIVATE_DEPLOY_KEY — not checked"; exit 0; }
+          # In the container ssh takes ~ from passwd (/root), not $HOME -> explicit known_hosts
           install -m 700 -d ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/priv && chmod 600 ~/.ssh/priv
           ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
           cd m
-          GIT_SSH_COMMAND="ssh -i ~/.ssh/priv -o IdentitiesOnly=yes" git fetch -q --depth 50 \
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/priv -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts" git fetch -q --depth 50 \
             "git@github.com:$PRIVATE.git" +refs/heads/master:refs/priv/master +refs/heads/openscada_0.9:refs/priv/openscada_0.9
           rm -f ~/.ssh/priv
           bad=0
@@ -139,7 +140,7 @@ jobs:
           printf '%s\n' "$KEY" > ~/.ssh/pub && chmod 600 ~/.ssh/pub
           ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
           cd m
-          GIT_SSH_COMMAND="ssh -i ~/.ssh/pub -o IdentitiesOnly=yes" git push --atomic \
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/pub -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts" git push --atomic \
             "git@github.com:$PUBLIC.git" \
             refs/remotes/svn/trunk:refs/heads/master \
             refs/remotes/svn/tags/openscada_0.9:refs/heads/openscada_0.9
