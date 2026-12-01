@@ -1,8 +1,8 @@
 name: svn sync (public mirror)
 
 # Upstream SVN (http://oscada.org/svn — https is not served) -> the public git
-# mirror aleax/openscada: master <- trunk/OpenSCADA, openscada_0.9 <-
-# tags/openscada_0.9. Plain git-svn defaults with rewriteRoot svn://oscada.org,
+# mirror aleax/openscada, the branches of BRANCHES (SVN path=git branch).
+# Plain git-svn defaults with rewriteRoot svn://oscada.org,
 # so the commits are byte-identical to the existing mirror history (made from
 # svn://) and to the private mirror; pushes only fast-forward, never --force.
 #
@@ -45,6 +45,12 @@ jobs:
       SVN_ROOT: svn://oscada.org          # as in git-svn-id of the existing history
       PUBLIC: aleax/openscada
       PRIVATE: aleax/openscada-private
+      # SVN path=git branch; the branch must already exist in the mirror with
+      # git-svn-id (the starting point). One per line.
+      BRANCHES: |
+        trunk/OpenSCADA=master
+        tags/openscada_0.9=openscada_0.9
+        tags/openscada_0.8.0=openscada_0.8.0
       WANT_PUSH: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.push) }}
     steps:
       - name: Install git-svn
@@ -59,12 +65,11 @@ jobs:
           git remote add origin "https://github.com/$PUBLIC"
           # Shallow is enough: git-svn rebuilds its revision map from the
           # git-svn-id of the tips and continues from there.
-          git fetch -q --depth 1 origin \
-            +refs/heads/master:refs/remotes/svn/trunk \
-            +refs/heads/openscada_0.9:refs/remotes/svn/tags/openscada_0.9
-          for r in trunk tags/openscada_0.9; do
-            echo "$r: $(git rev-parse --short svn/$r) $(git log -1 --format=%b svn/$r | grep git-svn-id)"
-            git rev-parse svn/$r > ../old_${r//\//_}
+          for e in $BRANCHES; do
+            b=${e#*=}
+            git fetch -q --depth 1 origin +refs/heads/$b:refs/remotes/svn/$b
+            echo "$b: $(git rev-parse --short svn/$b) $(git log -1 --format=%b svn/$b | grep git-svn-id)"
+            git rev-parse svn/$b > ../old_$b
           done
 
       - name: git svn fetch
@@ -72,8 +77,9 @@ jobs:
         run: |
           git config svn-remote.svn.url "$SVN_URL"
           git config svn-remote.svn.rewriteRoot "$SVN_ROOT"
-          git config svn-remote.svn.fetch trunk/OpenSCADA:refs/remotes/svn/trunk
-          git config --add svn-remote.svn.fetch tags/openscada_0.9:refs/remotes/svn/tags/openscada_0.9
+          for e in $BRANCHES; do
+            git config --add svn-remote.svn.fetch "${e%%=*}:refs/remotes/svn/${e#*=}"
+          done
           git svn fetch svn > ../svn.log 2>&1 || { tail -50 ../svn.log; exit 1; }
           grep -c "^r[0-9]* = " ../svn.log | sed 's/^/new revisions: /' || true
           tail -3 ../svn.log
@@ -84,9 +90,9 @@ jobs:
           rev() { git log -1 --format=%b "$1" | sed -n 's/.*@\([0-9]*\) .*/\1/p'; }
           {
             echo "## SVN → \`$PUBLIC\` ($([ "$WANT_PUSH" = true ] && echo push || echo 'dry run'))"
-            for r in trunk tags/openscada_0.9; do
-              b=$([ $r = trunk ] && echo master || echo openscada_0.9)
-              old=$(cat ../old_${r//\//_}); new=$(git rev-parse svn/$r)
+            for e in $BRANCHES; do
+              b=${e#*=}
+              old=$(cat ../old_$b); new=$(git rev-parse svn/$b)
               n=$(git rev-list --count $old..$new)
               echo "### $b: r$(rev $old) → r$(rev $new), $n commit(s)"
               git merge-base --is-ancestor $old $new || echo "**NOT a fast-forward!**"
@@ -112,11 +118,11 @@ jobs:
           ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
           cd m
           GIT_SSH_COMMAND="ssh -i ~/.ssh/priv -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts" git fetch -q --depth 50 \
-            "git@github.com:$PRIVATE.git" +refs/heads/master:refs/priv/master +refs/heads/openscada_0.9:refs/priv/openscada_0.9
+            "git@github.com:$PRIVATE.git" $(for e in $BRANCHES; do echo "+refs/heads/${e#*=}:refs/priv/${e#*=}"; done)
           rm -f ~/.ssh/priv
           bad=0
-          for p in master:trunk openscada_0.9:tags/openscada_0.9; do
-            pb=${p%%:*}; r=${p#*:}
+          for e in $BRANCHES; do
+            pb=${e#*=}; r=$pb
             # the newest SVN revision present in both
             for c in $(git rev-list refs/priv/$pb); do
               id=$(git log -1 --format=%b $c | grep -o '@[0-9]* ') || continue
@@ -141,7 +147,5 @@ jobs:
           ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
           cd m
           GIT_SSH_COMMAND="ssh -i ~/.ssh/pub -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts" git push --atomic \
-            "git@github.com:$PUBLIC.git" \
-            refs/remotes/svn/trunk:refs/heads/master \
-            refs/remotes/svn/tags/openscada_0.9:refs/heads/openscada_0.9
+            "git@github.com:$PUBLIC.git" $(for e in $BRANCHES; do echo "refs/remotes/svn/${e#*=}:refs/heads/${e#*=}"; done)
           rm -f ~/.ssh/pub
