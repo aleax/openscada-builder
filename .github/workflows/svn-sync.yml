@@ -33,6 +33,9 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-24.04
+    # Own git + git-svn: on the runner git comes from a PPA and the archive
+    # git-svn does not match it.
+    container: debian:trixie-slim
     timeout-minutes: 90
     env:
       SVN_URL: http://oscada.org/svn
@@ -42,7 +45,10 @@ jobs:
       WANT_PUSH: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.push) }}
     steps:
       - name: Install git-svn
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq git-svn >/dev/null
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends git git-svn openssh-client ca-certificates >/dev/null
+          git --version; git svn --version
 
       - name: Fetch the mirror tips
         run: |
