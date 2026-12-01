@@ -1,0 +1,137 @@
+name: svn sync (public mirror)
+
+# Upstream SVN (http://oscada.org/svn — https is not served) -> the public git
+# mirror aleax/openscada: master <- trunk/OpenSCADA, openscada_0.9 <-
+# tags/openscada_0.9. Plain git-svn defaults with rewriteRoot svn://oscada.org,
+# so the commits are byte-identical to the existing mirror history (made from
+# svn://) and to the private mirror; pushes only fast-forward, never --force.
+#
+# Pushes only with the secret OPENSCADA_PUBLIC_DEPLOY_KEY (deploy key with write
+# access to aleax/openscada) and only from schedule or a manual run with
+# push=true; otherwise — a dry run with the report in the job summary.
+
+on:
+  schedule:
+    - cron: "17 4 * * *"       # daily; upstream commits about weekly
+  workflow_dispatch:
+    inputs:
+      push:
+        description: "Push to aleax/openscada (otherwise a dry run)"
+        type: boolean
+        default: false
+  push:                        # a change of this workflow -> a dry run
+    branches: [main]
+    paths: [.github/workflows/svn-sync.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: svn-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SVN_URL: http://oscada.org/svn
+      SVN_ROOT: svn://oscada.org          # as in git-svn-id of the existing history
+      PUBLIC: aleax/openscada
+      PRIVATE: aleax/openscada-private
+      WANT_PUSH: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.push) }}
+    steps:
+      - name: Install git-svn
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq git-svn >/dev/null
+
+      - name: Fetch the mirror tips
+        run: |
+          git init -q m && cd m
+          git remote add origin "https://github.com/$PUBLIC"
+          # Shallow is enough: git-svn rebuilds its revision map from the
+          # git-svn-id of the tips and continues from there.
+          git fetch -q --depth 1 origin \
+            +refs/heads/master:refs/remotes/svn/trunk \
+            +refs/heads/openscada_0.9:refs/remotes/svn/tags/openscada_0.9
+          for r in trunk tags/openscada_0.9; do
+            echo "$r: $(git rev-parse --short svn/$r) $(git log -1 --format=%b svn/$r | grep git-svn-id)"
+            git rev-parse svn/$r > ../old_${r//\//_}
+          done
+
+      - name: git svn fetch
+        working-directory: m
+        run: |
+          git config svn-remote.svn.url "$SVN_URL"
+          git config svn-remote.svn.rewriteRoot "$SVN_ROOT"
+          git config svn-remote.svn.fetch trunk/OpenSCADA:refs/remotes/svn/trunk
+          git config --add svn-remote.svn.fetch tags/openscada_0.9:refs/remotes/svn/tags/openscada_0.9
+          git svn fetch svn > ../svn.log 2>&1 || { tail -50 ../svn.log; exit 1; }
+          grep -c "^r[0-9]* = " ../svn.log | sed 's/^/new revisions: /' || true
+          tail -3 ../svn.log
+
+      - name: Report
+        run: |
+          cd m
+          rev() { git log -1 --format=%b "$1" | sed -n 's/.*@\([0-9]*\) .*/\1/p'; }
+          {
+            echo "## SVN → \`$PUBLIC\` ($([ "$WANT_PUSH" = true ] && echo push || echo 'dry run'))"
+            for r in trunk tags/openscada_0.9; do
+              b=$([ $r = trunk ] && echo master || echo openscada_0.9)
+              old=$(cat ../old_${r//\//_}); new=$(git rev-parse svn/$r)
+              n=$(git rev-list --count $old..$new)
+              echo "### $b: r$(rev $old) → r$(rev $new), $n commit(s)"
+              git merge-base --is-ancestor $old $new || echo "**NOT a fast-forward!**"
+              i=0
+              for c in $(git rev-list --reverse $old..$new); do
+                i=$((i+1)); [ $i -le 60 ] || { echo "- …"; break; }
+                echo "- \`$(git rev-parse --short $c)\` r$(rev $c) $(git log -1 --format=%s $c)"
+              done
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The private mirror (read-only deploy key) has the same history from the
+      # owner's scm: the commit for the same SVN revision must be identical,
+      # otherwise the two mirrors would diverge -> fail before pushing.
+      - name: Check against the private mirror
+        env:
+          KEY: ${{ secrets.OPENSCADA_PRIVATE_DEPLOY_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "::warning::no OPENSCADA_PRIVATE_DEPLOY_KEY — not checked"; exit 0; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/priv && chmod 600 ~/.ssh/priv
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          cd m
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/priv -o IdentitiesOnly=yes" git fetch -q --depth 50 \
+            "git@github.com:$PRIVATE.git" +refs/heads/master:refs/priv/master +refs/heads/openscada_0.9:refs/priv/openscada_0.9
+          rm -f ~/.ssh/priv
+          bad=0
+          for p in master:trunk openscada_0.9:tags/openscada_0.9; do
+            pb=${p%%:*}; r=${p#*:}
+            # the newest SVN revision present in both
+            for c in $(git rev-list refs/priv/$pb); do
+              id=$(git log -1 --format=%b $c | grep -o '@[0-9]* ') || continue
+              mine=$(git log --format='%H %b' svn/$r | grep -m1 -F "$id" | cut -d' ' -f1) || true
+              [ -n "$mine" ] || continue
+              if [ "$mine" = "$c" ]; then echo "$pb: r${id//[@ ]/} identical ($c)"
+              else echo "::error::$pb: r${id//[@ ]/} differs: svn-sync $mine, private $c"; bad=1; fi
+              break
+            done
+          done
+          echo "Private mirror check: $([ $bad = 0 ] && echo OK || echo FAILED)" >> "$GITHUB_STEP_SUMMARY"
+          exit $bad
+
+      - name: Push (fast-forward only)
+        if: env.WANT_PUSH == 'true'
+        env:
+          KEY: ${{ secrets.OPENSCADA_PUBLIC_DEPLOY_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "::warning::no OPENSCADA_PUBLIC_DEPLOY_KEY — nothing pushed"; exit 0; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/pub && chmod 600 ~/.ssh/pub
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          cd m
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/pub -o IdentitiesOnly=yes" git push --atomic \
+            "git@github.com:$PUBLIC.git" \
+            refs/remotes/svn/trunk:refs/heads/master \
+            refs/remotes/svn/tags/openscada_0.9:refs/heads/openscada_0.9
+          rm -f ~/.ssh/pub
