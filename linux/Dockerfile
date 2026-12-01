@@ -8,7 +8,7 @@ FROM debian:${DEBIAN_RELEASE}-slim
 
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl bzip2 git make file xz-utils \
+      ca-certificates curl bzip2 git make file xz-utils socat procps \
       build-essential autoconf automake libtool pkg-config gettext bison \
       sqlite3 libsqlite3-dev libxml2-dev libssl-dev libgd-dev zlib1g-dev libpcre2-dev \
       default-libmysqlclient-dev libpq-dev firebird-dev libldap-dev \

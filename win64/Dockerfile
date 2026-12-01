@@ -66,12 +66,13 @@ FROM mxe-qt AS mxe
 FROM debian:${DEBIAN_RELEASE}-slim
 
 ARG DEBIAN_FRONTEND=noninteractive
-# sqlite3 — make install OpenSCADA генерує демо-БД з SQL-дампів; procps — pgrep/kill
+# sqlite3 — make install OpenSCADA генерує демо-БД з SQL-дампів; procps — pgrep/kill;
+# socat — віртуальні пари послідовних портів (pty) для тестів Transport.Serial
 # для керування станцією під wine.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates git make file xz-utils \
       autoconf automake libtool pkg-config gettext bison \
-      sqlite3 procps \
+      sqlite3 procps socat \
       wine wine64 \
  && rm -rf /var/lib/apt/lists/*
 
