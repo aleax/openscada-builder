@@ -37,6 +37,13 @@ jobs:
       HUB_OK: ${{ vars.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
       # GHCR: what cloud sessions pull (Docker Hub rate-limits anonymous pulls).
       GHCR_IMAGE: ghcr.io/${{ github.repository_owner }}/openscada-builder
+      # win64 build cache: MXE layers (with the sources) plus linux exceed the
+      # 10 GB GitHub Actions cache and get evicted -> a registry cache in GHCR.
+      # Read: GHCR, then the old GHA scope; write: GHCR, only from main.
+      WIN_CACHE_FROM: |
+        type=registry,ref=ghcr.io/${{ github.repository_owner }}/openscada-builder:buildcache-win64
+        type=gha,scope=win64
+      WIN_CACHE_TO: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && format('type=registry,ref=ghcr.io/{0}/openscada-builder:buildcache-win64,mode=max,image-manifest=true,oci-mediatypes=true', github.repository_owner) || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -50,6 +57,15 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
+      # Before the builds: the win64 build cache lives in GHCR (see WIN_CACHE).
+      - name: Log in to GHCR
+        if: env.ON_MAIN == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       # win64: MXE stages one by one, each exporting cache, so a failure later
       # does not throw away what was already built.
       - name: "MXE: compiler"
@@ -58,8 +74,8 @@ jobs:
         with:
           context: win64
           target: mxe-cc
-          cache-from: type=gha,scope=win64
-          cache-to: type=gha,scope=win64,mode=max
+          cache-from: ${{ env.WIN_CACHE_FROM }}
+          cache-to: ${{ env.WIN_CACHE_TO }}
 
       - name: "MXE: libraries"
         if: matrix.target == 'win64'
@@ -67,8 +83,8 @@ jobs:
         with:
           context: win64
           target: mxe-libs
-          cache-from: type=gha,scope=win64
-          cache-to: type=gha,scope=win64,mode=max
+          cache-from: ${{ env.WIN_CACHE_FROM }}
+          cache-to: ${{ env.WIN_CACHE_TO }}
 
       - name: "MXE: Qt5"
         if: matrix.target == 'win64'
@@ -76,8 +92,8 @@ jobs:
         with:
           context: win64
           target: mxe-qt
-          cache-from: type=gha,scope=win64
-          cache-to: type=gha,scope=win64,mode=max
+          cache-from: ${{ env.WIN_CACHE_FROM }}
+          cache-to: ${{ env.WIN_CACHE_TO }}
 
       - name: Build
         uses: docker/build-push-action@v6
@@ -85,8 +101,8 @@ jobs:
           context: ${{ matrix.target }}
           load: true
           tags: ${{ env.LOCAL }}
-          cache-from: type=gha,scope=${{ matrix.target }}
-          cache-to: type=gha,scope=${{ matrix.target }},mode=max
+          cache-from: ${{ matrix.target == 'win64' && env.WIN_CACHE_FROM || 'type=gha,scope=linux' }}
+          cache-to: ${{ matrix.target == 'win64' && env.WIN_CACHE_TO || 'type=gha,scope=linux,mode=max' }}
 
       # Source for the linux smoke test: fresh trunk from the private mirror
       # (read-only deploy key) or, without the key, the stale public mirror.
@@ -133,14 +149,6 @@ jobs:
       - name: Smoke test (win64) — cross-compile and run under wine
         if: matrix.target == 'win64'
         run: docker run --rm "$LOCAL" bash /opt/smoke/smoke.sh
-
-      - name: Log in to GHCR
-        if: env.ON_MAIN == 'true'
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Log in to Docker Hub
         if: env.ON_MAIN == 'true' && env.HUB_OK == 'true'
