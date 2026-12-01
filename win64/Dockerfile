@@ -66,10 +66,10 @@ FROM mxe-qt AS mxe
 FROM debian:${DEBIAN_RELEASE}-slim
 
 ARG DEBIAN_FRONTEND=noninteractive
-# sqlite3 — make install OpenSCADA генерує демо-БД з SQL-дампів; procps — pgrep/kill;
-# socat — віртуальні пари послідовних портів (pty) для тестів Transport.Serial;
-# xvfb, x11-apps (xwd), netpbm, шрифти — Qt-UI під wine на віртуальному дисплеї і скриншоти
-# для керування станцією під wine.
+# sqlite3 — make install OpenSCADA генерує демо-БД з SQL-дампів; procps — pgrep/kill
+# для керування станцією під wine; socat — віртуальні пари послідовних портів (pty)
+# для тестів Transport.Serial; xvfb, x11-apps (xwd), netpbm, шрифти — Qt-UI під wine
+# на віртуальному дисплеї і скриншоти.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates git make file xz-utils \
       autoconf automake libtool pkg-config gettext bison \
