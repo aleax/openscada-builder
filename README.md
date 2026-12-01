@@ -49,7 +49,8 @@ read-only deploy key, секрет `OPENSCADA_PRIVATE_DEPLOY_KEY`; без ньо
 `.github/workflows/svn-sync.yml`: щоденна синхронізація SVN апстріму
 (`http://oscada.org/svn`, `git svn` з `rewriteRoot svn://oscada.org` — ті самі
 хеші, що й в історії дзеркал) у публічне дзеркало `aleax/openscada`:
-`trunk/OpenSCADA` → `master`, `tags/openscada_0.9` → `openscada_0.9`, лише
+`trunk/OpenSCADA` → `master`, `tags/openscada_0.9` → `openscada_0.9`,
+`tags/openscada_0.8.0` → `openscada_0.8.0` (список — `BRANCHES` у workflow), лише
 перемотування. Пушить лише із секретом `OPENSCADA_PUBLIC_DEPLOY_KEY` (deploy key
 із записом у `aleax/openscada`); перед пушем звіряє коміти з приватним
 дзеркалом; без секрету або при зміні workflow — пробний прогін зі звітом.
