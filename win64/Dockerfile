@@ -61,6 +61,21 @@ RUN cd /opt/mxe && make MXE_TARGETS=${MXE_TARGET} JOBS=${JOBS} -j2 \
 
 # ---- MXE: additions (append new packages here) -------------------------------
 FROM mxe-qt AS mxe
+ARG MXE_TARGET
+ARG JOBS
+# libarchive — і bsdtar.exe: резервні копії проєктів OpenSCADA на Windows (tar.gz,
+# як openscada-proj на Linux). Рецепт MXE збирає лише бібліотеку (--disable-bsdtar),
+# тож bsdtar — окремо з того ж архіву, з DLL libarchive з MXE.
+RUN cd /opt/mxe && make MXE_TARGETS=${MXE_TARGET} JOBS=${JOBS} -j2 libarchive \
+ && make MXE_TARGETS=${MXE_TARGET} download-libarchive \
+ && mkdir -p /tmp/la && tar xf pkg/libarchive-*.tar.xz -C /tmp/la && cd /tmp/la/libarchive-* \
+ && PATH=/opt/mxe/usr/bin:$PATH ./configure --host=${MXE_TARGET} --prefix=/opt/mxe/usr/${MXE_TARGET} \
+      --enable-shared --disable-static --enable-bsdtar=shared \
+      --disable-bsdcpio --disable-bsdcat --disable-bsdunzip \
+      XML2_CONFIG=/opt/mxe/usr/${MXE_TARGET}/bin/xml2-config \
+ && PATH=/opt/mxe/usr/bin:$PATH make -j${JOBS} bsdtar.exe man_MANS= \
+ && install -m 755 $(test -f .libs/bsdtar.exe && echo .libs/bsdtar.exe || echo bsdtar.exe) /opt/mxe/usr/${MXE_TARGET}/bin/bsdtar.exe \
+ && cd / && rm -rf /tmp/la && cd /opt/mxe && make clean-junk
 
 # ---- stage 2: runtime image ---------------------------------------------
 FROM debian:${DEBIAN_RELEASE}-slim
